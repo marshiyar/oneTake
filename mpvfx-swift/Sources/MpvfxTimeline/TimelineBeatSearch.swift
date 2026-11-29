@@ -18,7 +18,9 @@ import Foundation
 /// document changes until the analysis finishes: the result is applied on the main thread, only if the job was not
 /// cancelled and the clip still reads the same slice of the same file, and replaces the clip's analysed marks only
 /// (`TimelineEditor.replaceAnalysisBeats`).
-public final class TimelineBeatSearch {
+/// `@unchecked Sendable`: the search's state is only read and written on the delivery (main) thread; the background
+/// queue reads the job's lock-guarded flag and hands every other result back through `deliver`.
+public final class TimelineBeatSearch: @unchecked Sendable {
     public struct Options: Equatable, Sendable {
         /// 0...1, higher finds more onsets.
         public var sensitivity = 0.5
@@ -42,7 +44,7 @@ public final class TimelineBeatSearch {
                                  _ progress: (Double) -> Void) throws -> [(seconds: Double, strength: Double)]?
 
     /// One running search; its flag is read from the analysis thread.
-    private final class Job {
+    private final class Job: @unchecked Sendable {
         private let lock = NSLock()
         private var cancelled = false
         var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
@@ -67,7 +69,11 @@ public final class TimelineBeatSearch {
     /// `deliver` runs a block on the thread that owns the editor (the main queue by default).
     public init(editor: TimelineEditor, analysis: @escaping Analysis,
                 queue: DispatchQueue = DispatchQueue(label: "onetake.beat-search", qos: .userInitiated),
-                deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+                deliver: @escaping (@escaping () -> Void) -> Void = { body in
+                    // Safe: `body` runs once, on the main queue, which owns the editor.
+                    nonisolated(unsafe) let onMain = body
+                    DispatchQueue.main.async { onMain() }
+                }) {
         self.editor = editor; self.analysis = analysis; self.queue = queue; self.deliver = deliver
     }
 
@@ -83,7 +89,10 @@ public final class TimelineBeatSearch {
         }
         let job = Job()
         self.job = job; isRunning = true; progress = 0; self.clipId = clipId
-        let analysis = self.analysis, deliver = self.deliver
+        // Safe: the analysis closure runs only on `queue`, one search at a time, and `deliver` hops to the thread that
+        // owns the editor before anything is touched.
+        nonisolated(unsafe) let analysis = self.analysis
+        nonisolated(unsafe) let deliver = self.deliver
         queue.async { [weak self] in
             let outcome: Result<[(seconds: Double, strength: Double)]?, Error>
             do {
@@ -97,7 +106,7 @@ public final class TimelineBeatSearch {
             } catch {
                 outcome = .failure(error)
             }
-            deliver { self?.finish(job, source: source, options: options, outcome) }
+            deliver { [weak self] in self?.finish(job, source: source, options: options, outcome) }
         }
         return true
     }

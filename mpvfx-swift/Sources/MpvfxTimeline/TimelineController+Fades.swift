@@ -29,6 +29,9 @@ extension TimelineController {
         var bestDistance = Double.infinity
         for (row, track) in view.tracks.enumerated() {
             for clip in track.clips.reversed() where Self.canFade(clip.kind) {
+                // A move wedge's tick takes the press first (`wedgePointerDown`), so the fade handle does not claim it.
+                let onWedge = [NativeMoveEdge.in, .out].contains { view.wedgeHandle(track: row, clip, $0)?.contains(x: x, y: y) == true }
+                if onWedge { continue }
                 let r = view.clipRect(track: row, clip, preview: false)
                 for edge in [TrimEdge.start, .end] {
                     let px = view.fadePixels(edge == .start ? clip.fadeIn : clip.fadeOut)

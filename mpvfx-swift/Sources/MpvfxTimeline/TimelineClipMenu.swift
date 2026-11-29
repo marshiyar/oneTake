@@ -18,7 +18,7 @@ import MpvfxTheme
 /// Drawn clip context menu.
 public struct TimelineClipMenu: Equatable, Sendable {
     public enum Action: String, Sendable {
-        case split, cut, copy, paste, copyGrade, pasteGrade, duplicate, rename, disable, thumbnails, mute, keepPitch, fadeIn, fadeOut, removeFades, cutToBeats, findBeats, detachAudio, reattachAudio, revealSource, showSourceFile, delete
+        case split, cut, copy, paste, copyGrade, pasteGrade, copyMoves, pasteMoves, removeMoves, duplicate, rename, disable, thumbnails, canvasFill, mute, keepPitch, fadeIn, fadeOut, removeFades, cutToBeats, findBeats, detachAudio, reattachAudio, revealSource, showSourceFile, delete
     }
     /// What the Fade rows show: whether the clip has a fade-in / fade-out now, and whether they can be changed (not on a
     /// locked track).
@@ -81,11 +81,13 @@ public struct TimelineClipMenu: Equatable, Sendable {
     }
 
     /// Entries for a clip of `kind`: split, the clipboard group, thumbnails, mute and pitch, fades, the audio link, delete.
-    /// `keepsPitch` is the clip's pitch option, nil for a clip without sound (no row).
+    /// `keepsPitch` is the clip's pitch option, nil for a clip without sound (no row). `canvasFill` is whether the
+    /// selected visual clips all show a canvas fill (#320), nil for a clip that draws none (no row). `hasMoves` is whether the clip has moves to copy or remove, `canPasteMoves` whether moves were copied.
     public static func entries(kind: TimelineClipKind, splitEnabled: Bool, thumbnails: Bool, muted: Bool,
                                canReattach: Bool, canDetach: Bool, canMute: Bool = true,
                                canPaste: Bool = false, canPasteGrade: Bool = false, gradePasteReason: String? = nil,
-                               keepsPitch: Bool? = nil, disabled: Bool = false, fades: FadeState? = nil,
+                               keepsPitch: Bool? = nil, disabled: Bool = false, canvasFill: Bool? = nil,
+                               hasMoves: Bool = false, canPasteMoves: Bool = false, fades: FadeState? = nil,
                                cutToBeatsReason: String?? = nil, canFindBeats: Bool = false) -> [Entry] {
         var e: [Entry] = []
         let hasSplit = kind == .video || kind == .audio || kind == .image
@@ -96,6 +98,11 @@ public struct TimelineClipMenu: Equatable, Sendable {
         if kind == .video || kind == .image {
             e.append(.item(Item(action: .copyGrade, label: "Copy grade", hint: "⌥⌘C")))
             e.append(.item(Item(action: .pasteGrade, label: "Paste grade", hint: canPasteGrade ? "⌥⌘V" : gradePasteReason, enabled: canPasteGrade)))
+        }
+        if kind == .video || kind == .image || kind == .element {
+            e.append(.item(Item(action: .copyMoves, label: "Copy moves", enabled: hasMoves)))
+            e.append(.item(Item(action: .pasteMoves, label: "Paste moves", enabled: canPasteMoves)))
+            e.append(.item(Item(action: .removeMoves, label: "Remove moves", enabled: hasMoves)))
         }
         e.append(.item(Item(action: .duplicate, label: "Duplicate", hint: "⌘D")))
         e.append(.item(Item(action: .rename, label: "Rename…", hint: "F2")))
@@ -108,6 +115,7 @@ public struct TimelineClipMenu: Equatable, Sendable {
         }
         if kind == .video || kind == .image {
             e.append(.item(Item(action: .thumbnails, label: "Show thumbnails", checked: thumbnails)))
+            if let canvasFill { e.append(.item(Item(action: .canvasFill, label: "Fill empty area", checked: canvasFill))) }
             e.append(.divider)
         }
         if (kind == .video || kind == .audio) && canMute {
