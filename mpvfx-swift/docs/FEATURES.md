@@ -161,6 +161,7 @@ The flat inspector is the one inspector: one accordion group open at a time.
 | Style: gradient / image fill, dashed and other stroke styles, blend, layer blur, backdrop, border radius, overflow | missing (panels + preview + export) | n/a |
 | Color picker (hue, alpha, hex, mixed) | partial: fill and stroke take a hex field (#rgb, #rrggbb, #rrggbbaa, "transparent"); the hue/alpha picker popover is missing (panels) | n/a |
 | Crop: start/apply/cancel/reset, per-side and All insets, link edges | done | exact |
+| Corner-pin distort (#451): four draggable corners per visual clip (Distort tool, D), saved as `clip.corners`, keyframable, reset | partial: stage tool with keyboard path, one undo step, validated round trip, preview = export through one homography and the painter; inspector fields and a keyframe lane for corners are not built | exact |
 | Mask inset rows | missing (panels) | n/a |
 | Clip timing: start, end, duration | removed on purpose (2026-10-13): the timeline rows move, trim and split clips; speed stays as Rate in Media (see §13) | n/a |
 | Media: volume, muted, rate, media start, play video sound | done | exact |
@@ -177,6 +178,7 @@ The flat inspector is the one inspector: one accordion group open at a time.
 | Grade: finish (vignette midpoint/roundness/feather, grain size/roughness) | done; renders | close |
 | Grade: copy grade to current file media / all project media | done | close |
 | Grade: collapsible sections (Looks, Primary, Color wheels, Curves, Secondary color, Custom LUT, Finish), kept between launches; the Looks header names the active look or "Custom"; look tiles preview the clip's grade with the look applied | done (#175; `GradeSectionsTests`) | close |
+| Grade: several grade layers on one clip (model; #457) | model done, panel missing: a layer is a `color-grading` effect in `clip.effects`, array order is the draw order, `enabled` is the layer switch; render, preview and export draw every enabled layer in order through one renderer (`NativeGradeLayers`, `ColorGradeRenderer.forClipLayers`); at most 8 layers, one undo step per edit (`TimelineEditor.addGradeLayer` and siblings). No panel or keyboard path yet (slice 2) | close |
 | Saved looks: save, rename and delete named grade/effect looks in user data, apply to selected clips | implemented (#456): Design’s Saved looks group; name field and buttons are keyboard-operable. Durable `looks.json` writes; one apply undo step; missing LUT is a typed actionable error. Saved effects use the existing preview/export painter (`UserLookTests`, `UserLookDurableWriteTests`, `UserLookRenderParityTests`) | close |
 | Grade: Auto balance (Exposure, Warmth and Tint from the frame's statistics; one undo step; Tab + Enter) | done (`AutoBalanceTests`) | close |
 | Grade: Match reference look (choose another visual clip; Exposure, Contrast and Offset from exact frames and alpha-weighted channel/luma statistics; context-bound pending work; editable, one undo step; Tab/Enter) | done (`LookMatchTests`, `LookMatchInspectorTests`, `LookMatchPainterTests`) | close |

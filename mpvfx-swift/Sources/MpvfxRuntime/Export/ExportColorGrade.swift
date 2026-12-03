@@ -19,12 +19,13 @@ import MpvfxColor
 
 /// The clip's enabled `color-grading` effect, as a renderer; nil when the clip has none or it changes nothing.
 func exportGradeRenderer(_ clip: NativeProjectClip, projectDir: String) -> ColorGradeRenderer? {
-    ColorGradeRenderer.forClip(ColorGradeParams.clipGrade(clip), clipId: clip.id, projectDir: projectDir)
+    ColorGradeRenderer.forClipLayers(clip, projectDir: projectDir)
 }
 
 /// Effects the native renderer draws: the color grade (with its stylize effects). Others are still refused.
 func exportSupportsEffect(_ effect: NativeClipEffect) -> Bool {
     if effect.effectId == ColorGradeParams.effectId || effect.effectId == NativeCameraMoves.effectId { return true }   // camera moves move the layer in PreviewComposition
+    if effect.effectId == PersonMatteEffect.effectId { return PersonMatteEffect.supports(effect) }
     guard effect.effectId == ColorGradeParams.colorKeyEffectId, let parameters = effect.parameters else { return false }
     return ColorGradeParams.supportsColorKey(parameters)
 }

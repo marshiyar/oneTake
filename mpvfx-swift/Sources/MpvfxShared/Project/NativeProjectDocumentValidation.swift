@@ -239,6 +239,7 @@ public func validateNativeProjectDocument(_ input: NativeJSONValue, engine: Keyf
                 pushIssue(&issues, .invalidShape, "\(clipPath).shape", "A clip cannot carry both text and a shape")
             }
             validateNativeClipMasks(clip["masks"], "\(clipPath).masks", &issues)
+            validateNativeClipCorners(clip["corners"], "\(clipPath).corners", &issues)
             if let generator = clip["generator"] {
                 let path = "\(clipPath).generator"
                 validateNativeFill(generator, path, allowInherit: false, assets: assetsById, &issues)
@@ -294,6 +295,7 @@ public func validateNativeProjectDocument(_ input: NativeJSONValue, engine: Keyf
                     if effect["parameters"] != nil && !isRecordValue(effect["parameters"]) {
                         pushIssue(&issues, .invalidEffect, "\(effectPath).parameters", "Effect parameters must be an object")
                     }
+                    if str(effect["effectId"]) == PersonMatteEffect.effectId { validatePersonMatteEffect(effect, effectPath, &issues) }
                     if str(effect["effectId"]) == NativeCameraMoves.effectId {
                         if let parameters = effect["parameters"], parameters.isRecord {
                             validateNativeCameraMoves(parameters, "\(effectPath).parameters", &issues)
@@ -329,6 +331,9 @@ public func validateNativeProjectDocument(_ input: NativeJSONValue, engine: Keyf
                             }
                         }
                     }
+                }
+                if effects.filter({ str($0["effectId"]) == NativeGradeLayers.effectId }).count > NativeGradeLayers.maxLayers {
+                    pushIssue(&issues, .invalidEffect, "\(clipPath).effects", "A clip may have at most \(NativeGradeLayers.maxLayers) grade layers")
                 }
                 if enabledColorKeyCount > 1 {
                     pushIssue(&issues, .invalidEffect, "\(clipPath).effects", "A clip may have at most one enabled colour-key effect")

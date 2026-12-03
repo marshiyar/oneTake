@@ -14,6 +14,8 @@ Landed on `main` after 0.1.0 (the media engine is now pinned at 0.2.0 in `binari
   shake is repeatable from its seed and covers its own edges. Controls and beat punch-ins follow (#308).
 - Nested sequences in the project file and the plans behind Nest, Un-nest and Make unique (no shortcut or screen yet;
   nested clips are not drawn until a later change).
+- A clip can hold several grade layers, drawn in order with a switch each, in preview and export; a project with one
+  grade opens and saves exactly as before. The layers panel comes next.
 - A clip can be set to play backwards in the project file (`reversed`, and `reverseAudio: false` to mute it): preview and
   export show it from its out point to its in point and the sound plays backwards. The Reverse switch comes next (#295).
 - Dockable panels throughout: a program Scopes panel, a Markers panel and an audio Mixer open from Window / Panels
@@ -30,6 +32,8 @@ Landed on `main` after 0.1.0 (the media engine is now pinned at 0.2.0 in `binari
   across all cues (Replace all is one undo step); rows read too fast are badged.
 - Cut transitions grow up: directional wipe and push join dissolve and dip, with direction, softness and duration
   in Design > Transition.
+- Corner-pin distort: a Distort tool beside Crop (or D) drags the four corners of a picture into a perspective
+  shape; Apply is one undo step, Shift+Enter keys the corners, and preview and export draw the same shape.
 - Background generator clips (solid, linear gradient, radial gradient) from the Media panel menu, edited under
   Design > Background; canvas fills behind clips that do not cover the frame.
 - Align and distribute selected visual clips against the frame or the selection.
@@ -68,6 +72,9 @@ Landed on `main` after 0.1.0 (the media engine is now pinned at 0.2.0 in `binari
   control of a side panel moves on to the next panel instead of stopping.
 - Export versions (⇧⌘R): tick several export presets and render them one after another, each saved as
   "<project> – <preset>" without replacing an existing file; a preset can render at its own composition size.
+- Person matte groundwork: a clip can carry a `person-matte` effect drawn from a cached per-frame matte (edge shrink,
+  soften and invert) in preview and export; export refuses a clip whose matte is not analysed. Analysis itself
+  arrives in a later change.
 
 ### Grading
 - Saved looks: name, rename, delete and re-apply a grade from Design > Saved looks.
