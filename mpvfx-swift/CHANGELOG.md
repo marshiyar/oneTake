@@ -16,6 +16,8 @@ Landed on `main` after 0.1.0 (the media engine is now pinned at 0.2.0 in `binari
   nested clips are not drawn until a later change).
 - A clip can hold several grade layers, drawn in order with a switch each, in preview and export; a project with one
   grade opens and saves exactly as before. The layers panel comes next.
+- A clip can be set to play backwards in the project file (`reversed`, and `reverseAudio: false` to mute it): preview and
+  export show it from its out point to its in point and the sound plays backwards. The Reverse switch comes next (#295).
 - Dockable panels throughout: a program Scopes panel, a Markers panel and an audio Mixer open from Window / Panels
   and dock beside the preview; Design groups can be dragged out into their own panels.
 - A Transitions browser: a dockable panel with a search field and stars lists dissolve, dip, wipe and push, plays each
