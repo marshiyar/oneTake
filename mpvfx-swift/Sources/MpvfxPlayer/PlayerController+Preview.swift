@@ -110,6 +110,7 @@ extension PlayerController {
             update(id) { $0 = start }
         case let .group(starts, _, _):
             for st in starts { update(st.id) { $0 = st } }
+        case .corner: break
         case .marquee:
             view.marquee = nil; view.marqueeCandidates = []
         case .maskHandle: cancelMaskDrag()

@@ -217,6 +217,8 @@ public struct NativeProjectClip: Codable, Equatable, Sendable {
     public var narration: NativeClipNarrationRecord? = nil
     /// Hand-placed beat marks in original source frames; absent means none.
     public var beats: NativeClipBeats? = nil
+    /// Corner-pin distort of the clip's box (`NativeClipCorners`); absent means undistorted.
+    public var corners: NativeClipCorners? = nil
     /// The nested sequence this clip shows (`NativeNestedSequence`); absent on every other clip.
     public var sequenceId: String? = nil
 }
