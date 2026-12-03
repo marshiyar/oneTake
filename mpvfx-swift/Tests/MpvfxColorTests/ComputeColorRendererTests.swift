@@ -123,15 +123,27 @@ final class ComputeColorRendererTests: XCTestCase {
     func testConcurrentFramesFromSeveralThreads() {
         let r = GradeReferenceCases.renderer(GradeReferenceCases.all.first { $0.name == "effect.kuwahara" }!)
         let src = GradeReferenceCases.card(width: 96, height: 54)
-        var ref = src; r.apply(&ref, width: 96, height: 54, time: 0.5)
-        let results = UnsafeMutableBufferPointer<Int>.allocate(capacity: 8); defer { results.deallocate() }
+        let ref = { var px = src; r.apply(&px, width: 96, height: 54, time: 0.5); return px }()
+        let results = IterationResults(count: 8)
         let renderer = gpu!
         DispatchQueue.concurrentPerform(iterations: 8) { i in
             var px = src; renderer.render(r, &px, width: 96, height: 54, time: 0.5)
             results[i] = GradeDiff(px, ref).max
         }
-        XCTAssertTrue(results.allSatisfy { $0 <= 3 }, "\(Array(results))")
+        XCTAssertTrue(results.values.allSatisfy { $0 <= 3 }, "\(results.values)")
     }
+}
+
+/// One slot per `DispatchQueue.concurrentPerform` iteration; reads and writes go through a lock, so any thread may use it.
+private final class IterationResults: @unchecked Sendable {
+    private let lock = NSLock()
+    private var slots: [Int]
+    init(count: Int) { slots = Array(repeating: Int.max, count: count) }
+    subscript(i: Int) -> Int {
+        get { lock.lock(); defer { lock.unlock() }; return slots[i] }
+        set { lock.lock(); defer { lock.unlock() }; slots[i] = newValue }
+    }
+    var values: [Int] { lock.lock(); defer { lock.unlock() }; return slots }
 }
 
 #if canImport(CMpvfxVulkan)

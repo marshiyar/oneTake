@@ -58,6 +58,8 @@ public struct GradeUIState: Equatable {
     public var showMatte = false
     var sampleRect = CanvasRect(x: 0, y: 0, width: 0, height: 0)
     var matteMemo: (key: ColorGrading.Secondary, image: CanvasImage)?
+    /// "Pick on stage": the host starts the stage eyedropper for the selected secondary (InspectorPanel+Eyedropper.swift).
+    public var onPickSecondaryColor: (() -> Void)?
     public static func == (a: GradeUIState, b: GradeUIState) -> Bool {
         a.curveTab == b.curveTab && a.selectedPoint == b.selectedPoint && a.selectedSecondary == b.selectedSecondary && a.lutOpen == b.lutOpen
             && a.finishSettings == b.finishSettings && a.copyToProject == b.copyToProject
@@ -86,18 +88,27 @@ extension InspectorPanel {
         func gap(_ h: Double) { rows.append(.init(.spacer(h))) }
         let presets = ColorGrading.gradePresets
         let lut = g.lut, version = g.version
-        // Sections `space-y-3`: Scopes, then the preset block (`space-y-1.5`) whose "Retry look previews" link shows
-        // while the look frames are unavailable (an inline button on an 18px line).
+        // Sections `space-y-3`: Scopes, then the Looks section (closed by default; its header names the active look) whose
+        // "Retry look previews" link shows while the look frames are unavailable (an inline button on an 18px line).
+        // Every section below folds from its header (issue #175).
         rows.append(.init(.custom(scopesRow(s.id))))
         gap(12)
-        if presetPreview == nil || presetPreviewsAvailable?(s.id) == false {
-            rows.append(.init(.custom(retryPreviewsRow())))
+        let activeLook = Self.activeLook(g)
+        rows.append(gradeSectionRow("looks", detail: activeLook?.label ?? "Custom"))
+        if gradeSectionIsOpen("looks") {
             gap(6)
+            if presetPreview == nil || presetPreviewsAvailable?(s.id) == false {
+                rows.append(.init(.custom(retryPreviewsRow())))
+                gap(6)
+            }
+            rows.append(.init(.custom(presetGrid(presets, selected: activeLook?.id, preview: { [weak self] id, w, h in
+                guard let self else { return .failed(.noRenderer) }
+                let req = PresetPreviewRequest(clipId: s.id, presetId: id, lutSrc: lut?.src, lutIntensity: lut?.intensity ?? 1,
+                                               pixelWidth: w, pixelHeight: h, version: version)
+                guard let look = ColorGrading.preset(id) else { return self.lookPreview(req) }
+                return self.gradeLookPreview(look, base: g, clipId: s.id, req)
+            }, onPick: { p in commit(g.applying(p)) }))))
         }
-        rows.append(.init(.custom(presetGrid(presets, selected: g.preset, preview: { [weak self] id, w, h in
-            self?.lookPreview(PresetPreviewRequest(clipId: s.id, presetId: id, lutSrc: lut?.src, lutIntensity: lut?.intensity ?? 1,
-                                                   pixelWidth: w, pixelHeight: h, version: version)) ?? .failed(.noRenderer)
-        }, onPick: { p in commit(g.applying(p)) }))))
         gap(6)
         rows.append(.init(.slider(.init(key: "grade:amount", label: "Amount", position: g.intensity * 100, min: 0, max: 100,
                                         display: "\(Int((g.intensity * 100).rounded()))%", format: { "\(Int($0.rounded()))%" },
@@ -106,47 +117,57 @@ extension InspectorPanel {
                                         reset: { var n = g; n.intensity = 1; commit(n) },
                                         keyframe: gradeKeyframe(editor, s, [NativeGradeParameter.intensityId], shown: g)))))
         gap(6)
-        rows.append(.init(.section("Primary")))
-        gap(4)
-        rows.append(autoBalanceRow(s.id))
-        rows += matchLookRows(s.id)
-        gap(4)
-        rows += primaryRows(editor, s, g, commit: commit)
+        rows.append(gradeSectionRow("primary"))
+        if gradeSectionIsOpen("primary") {
+            gap(4)
+            rows += primaryRows(editor, s, g, commit: commit)
+            // The sliders come first, the measuring tools under them, so Exposure is in view when Grade opens.
+            gap(4)
+            rows.append(autoBalanceRow(s.id))
+            rows += matchLookRows(s.id)
+        }
         gap(6)
-        rows.append(.init(.section("Color wheels")))
+        rows.append(gradeSectionRow("wheels"))
+        if gradeSectionIsOpen("wheels") {
+            gap(6)
+            rows.append(.init(.custom(colorWheels(g, .balance, commit: commit)), controls: wheelFieldControls(g, .balance, commit: commit)))
+            // Keep tonal wheels available so a neutral grade can start a wheel animation.
+            gap(12)
+            rows.append(.init(.heading("Tonal wheels", trailing: nil)))
+            rows.append(.init(.custom(colorWheels(g, .tonal, commit: commit)), controls: wheelFieldControls(g, .tonal, commit: commit)))
+            rows.append(wheelKeyframesRow(editor, s, shown: g))
+        }
         gap(6)
-        rows.append(.init(.custom(colorWheels(g, .balance, commit: commit)), controls: wheelFieldControls(g, .balance, commit: commit)))
-        // Keep tonal wheels available so a neutral grade can start a wheel animation.
-        gap(12)
-        rows.append(.init(.heading("Tonal wheels", trailing: nil)))
-        rows.append(.init(.custom(colorWheels(g, .tonal, commit: commit)), controls: wheelFieldControls(g, .tonal, commit: commit)))
-        rows.append(wheelKeyframesRow(editor, s, shown: g))
+        rows.append(gradeSectionRow("curves"))
+        if gradeSectionIsOpen("curves") {
+            gap(6)
+            rows.append(.init(.custom(curveTabsRow(g))))
+            gap(8)
+            rows.append(.init(.custom(curveGraph(g, commit: commit))))
+            gap(8)
+            rows.append(contentsOf: curveKeyframeRows(editor, s, shown: g))
+            rows.append(contentsOf: curvePointRows(g, commit: commit))
+            gap(6)
+            rows.append(.init(.custom(curveFooter(g, commit: commit))))
+            gap(2)
+            rows.append(.init(.custom(curveHintRow())))
+        }
         gap(6)
-        rows.append(.init(.section("Curves")))
-        gap(6)
-        rows.append(.init(.custom(curveTabsRow(g))))
-        gap(8)
-        rows.append(.init(.custom(curveGraph(g, commit: commit))))
-        gap(8)
-        rows.append(contentsOf: curvePointRows(g, set: { editor.setColorGrading(clipId: s.id, $0) }))
-        gap(6)
-        rows.append(.init(.custom(curveFooter(g, commit: commit))))
-        gap(2)
-        rows.append(.init(.custom(curveHintRow())))
-        gap(6)
-        rows.append(contentsOf: secondaryRows(g, commit: commit))
+        rows.append(contentsOf: secondaryRows(editor, s, g, commit: commit))
         gap(6)
         rows.append(contentsOf: lutRows(g, commit: commit))
         gap(6)
-        rows.append(.init(.section("Finish")))
-        gap(6)
-        for (i, key) in ["vignette", "grain"].enumerated() {
-            if i > 0 { gap(6) }
-            rows.append(detailSlider(g, key, commit: commit, gear: true,
-                                     keyframe: gradeKeyframe(editor, s, [NativeGradeParameter.detailId(key)], shown: g)))
-            if grade.finishSettings == key {
-                let tune = key == "vignette" ? ["vignetteMidpoint", "vignetteRoundness", "vignetteFeather"] : ["grainSize", "grainRoughness"]
-                for t in tune { gap(2); rows.append(detailSlider(g, t, commit: commit, gear: false)) }
+        rows.append(gradeSectionRow("finish"))
+        if gradeSectionIsOpen("finish") {
+            gap(6)
+            for (i, key) in ["vignette", "grain"].enumerated() {
+                if i > 0 { gap(6) }
+                rows.append(detailSlider(g, key, commit: commit, gear: true,
+                                         keyframe: gradeKeyframe(editor, s, [NativeGradeParameter.detailId(key)], shown: g)))
+                if grade.finishSettings == key {
+                    let tune = key == "vignette" ? ["vignetteMidpoint", "vignetteRoundness", "vignetteFeather"] : ["grainSize", "grainRoughness"]
+                    for t in tune { gap(2); rows.append(detailSlider(g, t, commit: commit, gear: false)) }
+                }
             }
         }
         // Copy grade to: `flex justify-between border-t border-panel-hairline pt-1.5`, a 11px text-2 label with a
@@ -336,7 +357,7 @@ extension InspectorPanel {
             let h = 2 + (w - 2) * 9 / 16 + 27
             for (i, p) in presets.enumerated() {
                 let tr = CanvasRect(x: r.x + Double(i % cols) * (w + gap), y: r.y + Double(i / cols) * (h + gap), width: w, height: h)
-                let on = selected == p.id || (selected == nil && p.id == "neutral")
+                let on = selected == p.id
                 let hov = panel.hovered == .custom("grade:presets", i)
                 if on { c.fillRect(tr, PanelTheme.accent.withAlpha(0.1)) }
                 let sw = CanvasRect(x: tr.x + 1, y: tr.y + 1, width: tr.width - 2, height: (tr.width - 2) * 9 / 16)
@@ -362,17 +383,20 @@ extension InspectorPanel {
 
     // MARK: Secondary color
 
-    func secondaryRows(_ g: ColorGrading, commit: @escaping (ColorGrading) -> Void) -> [InspectorRow] {
+    func secondaryRows(_ editor: TimelineEditor, _ s: Selected, _ g: ColorGrading, commit: @escaping (ColorGrading) -> Void) -> [InspectorRow] {
         var rows: [InspectorRow] = []
-        let canAdd = g.secondaries.count < ColorGrading.maxSecondaries
+        let animated = editor.clip(s.id).map { NativeGradeParameter.hasAnimatedSecondaries($0.clip) } ?? false
+        let canAdd = g.secondaries.count < ColorGrading.maxSecondaries && !animated
         let add: () -> Void = { [weak self] in
+            guard !animated else { return }
             var n = g; n.secondaries.append(.init()); self?.grade.selectedSecondary = n.secondaries.count - 1; commit(n)
         }
         let remove: () -> Void = { [weak self] in
-            guard let self, g.secondaries.indices.contains(self.grade.selectedSecondary) else { return }
+            guard !animated, let self, g.secondaries.indices.contains(self.grade.selectedSecondary) else { return }
             var n = g; n.secondaries.remove(at: self.grade.selectedSecondary); self.grade.selectedSecondary = max(0, self.grade.selectedSecondary - 1); commit(n)
         }
-        rows.append(.init(.section("Secondary color")))
+        rows.append(gradeSectionRow("secondary"))
+        guard gradeSectionIsOpen("secondary") else { return rows }
         rows.append(.init(.spacer(6)))
         // Selection chips left; 12px add and trash glyphs in separate 24pt cells at the right.
         let selIndex = min(grade.selectedSecondary, max(0, g.secondaries.count - 1))
@@ -390,7 +414,7 @@ extension InspectorPanel {
                 panel.addHit(cr, .custom("sec:head", 10 + i))
                 x = cr.maxX + 4
             }
-            let canRemove = !g.secondaries.isEmpty
+            let canRemove = !g.secondaries.isEmpty && !animated
             let trash = CanvasRect(x: r.maxX - 24, y: r.midY - 12, width: 24, height: 24)
             let plus = CanvasRect(x: trash.x - 4 - 24, y: trash.y, width: 24, height: 24)
             let off = PanelTheme.inspectorText.over(PanelTheme.panelBgInset, opacity: 0.35)
@@ -404,6 +428,10 @@ extension InspectorPanel {
             guard phase == 0 else { return }
             if part == 0 { add() } else if part == 1 { remove() } else { self?.grade.selectedSecondary = part - 10; self?.onEdited?() }
         }))))
+        if animated {
+            rows.append(.init(.spacer(6)))
+            rows.append(.init(.note("Animated: turn the stopwatch off to add or remove secondaries.")))
+        }
         if g.secondaries.isEmpty {
             rows.append(.init(.spacer(6)))
             // `w-full border border-dashed border-panel-border-input px-2 py-2 text-[10px] text-panel-text-4`.
@@ -418,40 +446,68 @@ extension InspectorPanel {
         }
         let headCount = rows.count
         let sel = min(grade.selectedSecondary, g.secondaries.count - 1)
-        let s = g.secondaries[sel]
+        let sec = g.secondaries[sel]
         func set(_ edit: @escaping (inout ColorGrading.Secondary, Double) -> Void) -> (Double) -> Void {
             { v in var n = g; edit(&n.secondaries[sel], v); commit(n) }
         }
-        rows.append(.init(.toggle(.init(key: "sec:enabled", label: "Selection enabled", on: s.enabled, set: { v in var n = g; n.secondaries[sel].enabled = v; commit(n) }))))
+        rows.append(.init(.toggle(.init(key: "sec:enabled", label: "Selection enabled", on: sec.enabled, set: { v in var n = g; n.secondaries[sel].enabled = v; commit(n) }))))
         rows += eyedropperRows(g, sel: sel, commit: commit)
         rows.append(.init(.custom(InspectorCustomRow(id: "sec:swatch", height: 14, draw: { c, r, _ in
-            let (rr, gg, bb) = HueWheelImage.hsv(s.hueCenter, 0.8, 0.9)
+            let (rr, gg, bb) = HueWheelImage.hsv(sec.hueCenter, 0.8, 0.9)
             c.fillRoundedRect(CanvasRect(x: r.x, y: r.y + 2, width: r.width, height: 10), radius: 3, CanvasColor(r: rr, g: gg, b: bb))
         }))))
         func slider(_ key: String, _ label: String, _ v: Double, _ lo: Double, _ hi: Double, _ fmt: @escaping (Double) -> String, def: Double, center: Bool,
-                    _ apply: @escaping (inout ColorGrading.Secondary, Double) -> Void) -> InspectorRow {
+                    field: String, _ apply: @escaping (inout ColorGrading.Secondary, Double) -> Void) -> InspectorRow {
             .init(.slider(.init(key: key, label: label, position: v, min: lo, max: hi, display: fmt(v), format: fmt,
                                 tier: abs(v - def) > 1e-6 ? .explicitCustom : .default, centerTick: center, commit: set(apply),
-                                reset: { var n = g; apply(&n.secondaries[sel], def); commit(n) }, step: 1)))
+                                reset: { var n = g; apply(&n.secondaries[sel], def); commit(n) },
+                                keyframe: gradeKeyframe(editor, s, [NativeGradeParameter.secondaryId(sel, field)], shown: g), step: 1)))
         }
         let deg: (Double) -> String = { "\(Int($0.rounded()))°" }, pct: (Double) -> String = { "\(Int($0.rounded()))%" }
         rows.append(.init(.heading("Qualifier", trailing: nil)))
         for channel in SecondaryQualifier.allCases {
-            rows.append(qualifierRow(channel, secondary: s) { next in
+            let rangeFields: [String]
+            switch channel {
+            case .hue: rangeFields = ["hueCenter", "hueRange"]
+            case .saturation: rangeFields = ["satMin", "satMax"]
+            case .luma: rangeFields = ["lumaMin", "lumaMax"]
+            }
+            var qrow = qualifierRow(channel, secondary: sec) { next in
                 var n = g; n.secondaries[sel] = next; commit(n)
-            })
-            let softness = channel.softness(s)
+            }
+            let qkey = "sec:qualifier:\(channel.rawValue):keys"
+            let qkf = gradeKeyframe(editor, s, rangeFields.map { NativeGradeParameter.secondaryId(sel, $0) }, shown: g)
+            if case .custom(var custom) = qrow.kind {
+                let innerDraw = custom.draw
+                custom.draw = { [weak self] c, r, panel in
+                    innerDraw(c, r, panel)
+                    _ = self?.drawKeyframeNav(c, right: r.maxX, midY: r.y + 8, key: qkey, qkf)
+                }
+                qrow.kind = .custom(custom)
+            }
+            qrow.controls = [InspectorRow(.number(.init(key: qkey, label: "", text: "",
+                tier: .default, commit: { _ in },
+                keyframe: qkf)))]
+            rows.append(qrow)
+            let softness = channel.softness(sec)
+            let softField: String
+            switch channel {
+            case .hue: softField = "hueSoftness"
+            case .saturation: softField = "satSoftness"
+            case .luma: softField = "lumaSoftness"
+            }
             rows.append(slider("sec:\(channel.rawValue):soft", "Softness", softness, 0, channel == .hue ? 180 : 1,
-                               channel == .hue ? deg : { pct($0 * 100) }, def: channel == .hue ? 20 : 0.1, center: false) {
+                               channel == .hue ? deg : { pct($0 * 100) }, def: channel == .hue ? 20 : 0.1, center: false,
+                               field: softField) {
                 channel.setSoftness(&$0, $1)
             })
         }
         rows.append(.init(.heading("Correction", trailing: nil)))
-        rows.append(slider("sec:shift", "Hue shift", s.hueShift, -180, 180, deg, def: 0, center: true) { $0.hueShift = $1.rounded() })
-        rows.append(slider("sec:sat", "Saturation", s.saturation * 100, -100, 100, pct, def: 0, center: true) { $0.saturation = ($1 / 100 * 100).rounded() / 100 })
-        rows.append(slider("sec:luma", "Luma", s.luma * 100, -100, 100, pct, def: 0, center: true) { $0.luma = ($1 / 100 * 100).rounded() / 100 })
-        rows.append(slider("sec:temp", "Temperature", s.temperature * 100, -100, 100, pct, def: 0, center: true) { $0.temperature = ($1 / 100 * 100).rounded() / 100 })
-        rows.append(slider("sec:tint", "Tint", s.tint * 100, -100, 100, pct, def: 0, center: true) { $0.tint = ($1 / 100 * 100).rounded() / 100 })
+        rows.append(slider("sec:shift", "Hue shift", sec.hueShift, -180, 180, deg, def: 0, center: true, field: "hueShift") { $0.hueShift = $1.rounded() })
+        rows.append(slider("sec:sat", "Saturation", sec.saturation * 100, -100, 100, pct, def: 0, center: true, field: "saturation") { $0.saturation = ($1 / 100 * 100).rounded() / 100 })
+        rows.append(slider("sec:luma", "Luma", sec.luma * 100, -100, 100, pct, def: 0, center: true, field: "luma") { $0.luma = ($1 / 100 * 100).rounded() / 100 })
+        rows.append(slider("sec:temp", "Temperature", sec.temperature * 100, -100, 100, pct, def: 0, center: true, field: "temperature") { $0.temperature = ($1 / 100 * 100).rounded() / 100 })
+        rows.append(slider("sec:tint", "Tint", sec.tint * 100, -100, 100, pct, def: 0, center: true, field: "tint") { $0.tint = ($1 / 100 * 100).rounded() / 100 })
         // The selection's controls sit `space-y-1.5` under the header.
         let tail = rows[headCount...].flatMap { [InspectorRow(.spacer(6)), $0] }
         return Array(rows[..<headCount]) + tail
@@ -463,9 +519,11 @@ extension InspectorPanel {
 /// padding box's farthest corner (72% of 55·√2 ≈ 56px). Drawn clipped to the wheel's circle.
 enum HueWheelImage {
     static let pixels = 448
+    /// Safe: `cached` is only read and written under `lock`; two threads racing the first call both render the same image.
+    private static let lock = NSLock()
     nonisolated(unsafe) private static var cached: CanvasImage?
     static func image() -> CanvasImage {
-        if let cached { return cached }
+        if let cached = lock.withLock({ cached }) { return cached }
         let n = pixels, scale = Double(n) / 112
         let stops: [(Double, Double, Double)] = [(1, 0.2, 0.2), (1, 0.2, 1), (0.2, 0.2, 1), (0.2, 1, 1), (0.2, 1, 0.2), (1, 1, 0.2), (1, 0.2, 0.2)]
         var px = [UInt8](repeating: 255, count: n * n * 4)
@@ -485,7 +543,7 @@ enum HueWheelImage {
             }
         }
         let img = CanvasImage(width: n, height: n, rgba: px)
-        cached = img
+        lock.withLock { cached = img }
         return img
     }
 
