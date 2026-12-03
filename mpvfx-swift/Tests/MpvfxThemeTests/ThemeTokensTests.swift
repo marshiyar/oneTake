@@ -100,7 +100,7 @@ final class ThemeTokensTests: XCTestCase {
             guard let files = FileManager.default.enumerator(atPath: dir.path) else { XCTFail("missing \(dir.path)"); continue }
             for case let f as String in files where f.hasSuffix(".swift") {
                 let text = try String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8)
-                for (i, line) in text.components(separatedBy: "\n").enumerated() {
+                for (i, line) in Self.lines(of: text).enumerated() {
                     let code = line.components(separatedBy: "//").first ?? line
                     let r = NSRange(code.startIndex..., in: code)
                     if Self.rawColor.firstMatch(in: code, range: r) != nil { hits.append("\(module)/\(f):\(i + 1): \(line.trimmingCharacters(in: .whitespaces))") }
@@ -110,6 +110,11 @@ final class ThemeTokensTests: XCTestCase {
         XCTAssertEqual(hits, [], "raw colours (use a ThemeTokens/PanelTheme token):\n" + hits.joined(separator: "\n"))
     }
 
+    /// The lines of `text`, for LF and CRLF alike (a CRLF pair is a single `Character`, so splitting on "\n" misses it).
+    static func lines(of text: String) -> [String] {
+        text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+    }
+
     // MARK: No colour captured once
 
     /// `ThemeTokens` members that are the same in both modes (`static let X = ThemeColor(...)` and friends, no `Pair`).
@@ -117,7 +122,7 @@ final class ThemeTokensTests: XCTestCase {
         var names: Set<String> = []
         for f in ["ThemeTokens.swift", "FxRackTokens.swift"] {
             let text = try String(contentsOf: repo.appendingPathComponent("Sources/MpvfxTheme/\(f)"), encoding: .utf8)
-            for line in text.components(separatedBy: "\n") where line.contains("static let ") && !line.contains("Pair") {
+            for line in Self.lines(of: text) where line.contains("static let ") && !line.contains("Pair") {
                 let decl = try NSRegularExpression(pattern: #"(?:static let|,)\s+(\w+)\s*(?::[^=]+)?="#)
                 for m in decl.matches(in: line, range: NSRange(line.startIndex..., in: line)) {
                     if let r = Range(m.range(at: 1), in: line) { names.insert(String(line[r])) }
@@ -165,7 +170,7 @@ final class ThemeTokensTests: XCTestCase {
             guard let files = FileManager.default.enumerator(atPath: dir.path) else { throw CocoaError(.fileNoSuchFile) }
             for case let f as String in files where f.hasSuffix(".swift") {
                 let text = try String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8)
-                for (i, line) in text.components(separatedBy: "\n").enumerated() {
+                for (i, line) in Self.lines(of: text).enumerated() {
                     out.append((line.components(separatedBy: "//").first ?? line, "\(module)/\(f):\(i + 1): \(line.trimmingCharacters(in: .whitespaces))"))
                 }
             }

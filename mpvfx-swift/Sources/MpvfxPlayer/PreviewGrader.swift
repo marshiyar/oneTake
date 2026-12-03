@@ -238,8 +238,9 @@ extension CanvasImage {
         let fx = Double(sw) / Double(w), fy = Double(sh) / Double(h)
         rgba.withUnsafeBufferPointer { src in
             out.withUnsafeMutableBufferPointer { dst in
-                let base = dst.baseAddress!
+                let srcRead = SendableSource(src), dstBase = SendableOutput(dst.baseAddress!)
                 DispatchQueue.concurrentPerform(iterations: h) { y in
+                    let src = srcRead.buffer, base = dstBase.pointer
                     let y0 = Double(y) * fy, y1 = y0 + fy
                     let iy0 = Int(y0), iy1 = min(sh, Int(y1.rounded(.up)))
                     for x in 0..<w {
@@ -269,4 +270,16 @@ extension CanvasImage {
         }
         return CanvasImage(width: w, height: h, rgba: out)
     }
+}
+
+/// Read-only: nothing writes the source while the rows run, so sharing it is safe.
+private struct SendableSource: @unchecked Sendable {
+    let buffer: UnsafeBufferPointer<UInt8>
+    init(_ buffer: UnsafeBufferPointer<UInt8>) { self.buffer = buffer }
+}
+
+/// Each row writes its own range of the output, so the shared pointer never aliases a write.
+private struct SendableOutput: @unchecked Sendable {
+    let pointer: UnsafeMutablePointer<UInt8>
+    init(_ pointer: UnsafeMutablePointer<UInt8>) { self.pointer = pointer }
 }

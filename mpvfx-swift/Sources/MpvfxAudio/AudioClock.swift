@@ -21,7 +21,12 @@ import MpvfxShared
 /// continued from the loop start in the same block, so the device hears no gap and no repeat, and nothing waits on
 /// the UI thread. Each wrap leaves a mark (output frame → timeline time) and `currentTime` maps the frames the
 /// device has played through the marks, so the clock jumps back exactly when the wrapped sound is heard.
-public final class AudioPlayback {
+///
+/// Thread safety: every field the UI thread and the feeder share (`running`, `generation`, `originTime`, `marks`, the loop
+/// range, `wraps_`, `thread`) is read and written under `lock`, and feeder threads are serialised by `feederLock`. The
+/// output and the source are called from both sides by contract (`AudioOutput`, `AudioRenderSource`), so the class is
+/// `Sendable` and the feeder closure captures it, not the source.
+public final class AudioPlayback: @unchecked Sendable {
     public let output: AudioOutput
     public let source: AudioRenderSource
     /// The legacy clip mixer, when that is the source.
@@ -78,14 +83,16 @@ public final class AudioPlayback {
         output.flush()
         lock.lock(); originTime = t; marks = []; wraps_ = 0; running = true; generation += 1; let gen = generation; lock.unlock()
         do { try output.start() } catch { lock.lock(); running = false; lock.unlock(); throw error }
-        let source = self.source, feederLock = self.feederLock
+        let feederLock = self.feederLock
         let th = Thread { [weak self] in
             feederLock.lock(); defer { feederLock.unlock() }
-            guard self?.isCurrent(gen) == true else { return }
-            source.seek(t)
-            self?.feed(gen, from: t)
+            guard let self, self.isCurrent(gen) else { return }
+            self.source.seek(t)
+            self.feed(gen, from: t)
         }
-        th.name = "mpvfx.audio"; thread = th; th.start()
+        th.name = "mpvfx.audio"
+        lock.lock(); thread = th; lock.unlock()
+        th.start()
     }
 
     /// Render one block synchronously (tests / pull-model backends).
@@ -140,10 +147,9 @@ public final class AudioPlayback {
     public func stop() {
         lock.lock()
         let wasRunning = running
-        running = false; generation += 1
+        running = false; generation += 1; thread = nil
         lock.unlock()
         source.playbackStopped()
         if wasRunning { let t = currentTime; output.stop(); output.flush(); lock.lock(); originTime = t; marks = []; lock.unlock() }
-        thread = nil
     }
 }

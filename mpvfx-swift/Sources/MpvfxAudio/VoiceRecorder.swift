@@ -29,7 +29,7 @@ public struct VoiceRecording: Equatable, Sendable {
     public var failure: AudioInputError?
 }
 
-public final class VoiceRecorder {
+public final class VoiceRecorder: @unchecked Sendable {
     public static let blockFrames = 2_400   // 50 ms at 48 kHz
 
     /// Optional leading silence, evaluated after opening the input so measured latency is available.
@@ -91,12 +91,14 @@ public final class VoiceRecorder {
             if silence > 0 { try file.append([Int16](repeating: 0, count: silence * input.format.channels)) }
             lock.lock(); recordedFrames = silence; writer = file; running = true; full = silence == maxFrames; lock.unlock()
         } catch { input.stop(); file.abandon(); throw error }
-        let loop = Thread { [weak self] in self?.capture(file) }
+        let loop = Thread { [weak self] in self?.capture() }
         loop.name = "mpvfx.voice-recorder"; thread = loop; loop.start()
     }
 
-    private func capture(_ file: WavStreamWriter) {
+    private func capture() {
         defer { finished.signal() }
+        // `writer` is set before this thread starts and cleared only after `finished` is signalled.
+        guard let file = lock.withLock({ writer }) else { return }
         var sinceCheckpoint = 0
         while isRecording {
             do {
