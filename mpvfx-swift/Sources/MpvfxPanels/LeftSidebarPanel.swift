@@ -18,7 +18,7 @@ import MpvfxShared
 
 /// One item of the media bin: a project asset with what the card shows.
 public struct MediaBinItem: Equatable {
-    public enum Category: String, CaseIterable { case video, images, audio, fonts }
+    public enum Category: String, CaseIterable, Sendable { case video, images, audio, fonts }
     public var id: String
     public var name: String
     public var path: String?
@@ -36,17 +36,17 @@ public struct MediaBinItem: Equatable {
 }
 
 /// What the library navigator shows (`LibraryView`), filled by the host from the backend.
-public struct LibraryNavModel: Equatable {
-    public struct Item: Equatable { public var id, name: String
+public struct LibraryNavModel: Equatable, Sendable {
+    public struct Item: Equatable, Sendable { public var id, name: String
         public init(id: String, name: String) { self.id = id; self.name = name } }
-    public struct Project: Equatable { public var id, name, eventId: String
+    public struct Project: Equatable, Sendable { public var id, name, eventId: String
         public init(id: String, name: String, eventId: String) { self.id = id; self.name = name; self.eventId = eventId } }
-    public struct Asset: Equatable { public var id, name, kind, eventId: String; public var available: Bool; public var linked: Bool
+    public struct Asset: Equatable, Sendable { public var id, name, kind, eventId: String; public var available: Bool; public var linked: Bool
         public init(id: String, name: String, kind: String, eventId: String, available: Bool = true, linked: Bool = false) {
             self.id = id; self.name = name; self.kind = kind; self.eventId = eventId; self.available = available; self.linked = linked } }
-    public struct Export: Equatable { public var id, label, status: String
+    public struct Export: Equatable, Sendable { public var id, label, status: String
         public init(id: String, label: String, status: String) { self.id = id; self.label = label; self.status = status } }
-    public struct Library: Equatable {
+    public struct Library: Equatable, Sendable {
         public var id, name: String
         public var events: [Item]
         public var projects: [Project]
@@ -57,7 +57,7 @@ public struct LibraryNavModel: Equatable {
         }
     }
     /// A recently opened project folder (the "Recent" group of the panel's "…" menu).
-    public struct RecentProject: Equatable { public var path, name: String
+    public struct RecentProject: Equatable, Sendable { public var path, name: String
         public init(path: String, name: String) { self.path = path; self.name = name } }
     public var available = false
     public var libraries: [Library] = []
@@ -70,12 +70,15 @@ public struct LibraryNavModel: Equatable {
 }
 
 /// Commands the navigator issues; the host runs them against `DesktopBackend.libraries` (LibraryCommand).
-public enum LibraryNavCommand: Equatable {
+public enum LibraryNavCommand: Equatable, Sendable {
     case createLibrary, openLibrary
     case createEvent(libraryId: String, name: String)
     case createProject(libraryId: String, eventId: String, name: String)
     case renameProject(libraryId: String, projectId: String, name: String)
     case renameEvent(libraryId: String, eventId: String, name: String)
+    /// Sent only after the user confirmed in the panel. The host moves the editor off the project first.
+    case deleteProject(libraryId: String, projectId: String)
+    case deleteEvent(libraryId: String, eventId: String)
     case switchProject(String)
     case importIntoEvent(libraryId: String, eventId: String, linked: Bool)
     case attach(libraryId: String, assetId: String)
@@ -92,12 +95,13 @@ public enum LibraryNavCommand: Equatable {
 /// Import, and the "…" menu of library and project actions); search with the filter menu; then the grid of
 /// sections (Video, Images, Audio, Fonts, Library media, Exports). Spacing comes from `MediaPanelMetrics`.
 public final class LeftSidebarPanel {
-    public enum Hit: Hashable {
+    public enum Hit: Hashable, Sendable {
         case showSidebar, hideSidebar, panelMenu
         case tab(LeftSidebarTab)
         case switcher, importMedia, more
         case search, clearSearch, filter, clearFilters
         case createField, createConfirm, createCancel
+        case libraryDeleteConfirm, libraryDeleteCancel
         case tile(MediaTileRef), tileAction(MediaTileRef)
         /// The play / stop button of a tile that can be auditioned, and the progress bar of the one that is.
         case tileAudition(MediaTileRef), auditionBar(MediaTileRef)
@@ -162,9 +166,15 @@ public final class LeftSidebarPanel {
     var selectedLibraryId: String?
     var selectedEventId: String?
     var linkedImport = false
-    var creating: (kind: String, field: PanelTextField)?
+    var creating: (kind: String, field: PanelTextField)? { didSet { if creating != nil { deleting = nil } } }
     /// The rename target stays fixed while its name row is open.
     var renameTarget: (libraryId: String, id: String)?
+    /// A delete the user has asked for and not yet confirmed: what it removes, shown in the confirmation row.
+    var deleting: DeleteRequest?
+    struct DeleteRequest: Equatable {
+        var command: LibraryNavCommand
+        var message: String
+    }
     public struct Menu: Equatable {
         public var target: MediaTileRef; public var at: CanvasPoint; public var mode: Int = 0; public var removePlacements = false
         public var rename: PanelTextField?
@@ -466,6 +476,35 @@ public final class LeftSidebarPanel {
     func canRename(_ kind: String) -> Bool {
         guard !library.busy else { return false }
         return kind == "renameEvent" ? activeEvent != nil : currentProject != nil
+    }
+
+    /// A delete needs the same target as a rename (the shown event, the current project) and no library command running.
+    func canDelete(_ kind: String) -> Bool {
+        guard canRename(kind == "deleteEvent" ? "renameEvent" : "renameProject") else { return false }
+        // A library keeps at least one event.
+        return kind != "deleteEvent" || (activeLibrary?.events.count ?? 0) > 1
+    }
+
+    /// Opens the confirmation row for deleting the shown event or the current project, saying what goes with it.
+    func startDelete(_ kind: String) {
+        guard canDelete(kind), let l = activeLibrary else { return }
+        creating = nil
+        if kind == "deleteEvent", let e = activeEvent {
+            let projects = l.projects.filter { $0.eventId == e.id }.count, media = l.assets.filter { $0.eventId == e.id }.count
+            deleting = DeleteRequest(command: .deleteEvent(libraryId: l.id, eventId: e.id),
+                message: "Delete event \(e.name)? Its \(Self.count(projects, "project")) and \(Self.count(media, "media item")) go with it; linked originals stay.")
+        } else if let p = currentProject {
+            deleting = DeleteRequest(command: .deleteProject(libraryId: l.id, projectId: p.id),
+                message: "Delete project \(p.name)? Its edits and exports are removed; the library's media stays.")
+        }
+    }
+
+    private static func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+
+    func confirmDelete() {
+        guard let request = deleting, !library.busy else { return }
+        deleting = nil
+        onLibrary?(request.command)
     }
 
     /// Opens the name row on the current name of the shown event or current project.
