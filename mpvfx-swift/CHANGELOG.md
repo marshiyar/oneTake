@@ -14,6 +14,8 @@ Landed on `main` after 0.1.0 (the media engine is now pinned at 0.2.0 in `binari
   shake is repeatable from its seed and covers its own edges. Controls and beat punch-ins follow (#308).
 - Nested sequences in the project file and the plans behind Nest, Un-nest and Make unique (no shortcut or screen yet;
   nested clips are not drawn until a later change).
+- A clip can hold several grade layers, drawn in order with a switch each, in preview and export; a project with one
+  grade opens and saves exactly as before. The layers panel comes next.
 - Dockable panels throughout: a program Scopes panel, a Markers panel and an audio Mixer open from Window / Panels
   and dock beside the preview; Design groups can be dragged out into their own panels.
 - A Transitions browser: a dockable panel with a search field and stars lists dissolve, dip, wipe and push, plays each
