@@ -119,11 +119,13 @@ public enum MaskCoverageRasterizer {
         rowValue.withUnsafeMutableBufferPointer { rvBuf in
         horizontal.withUnsafeMutableBufferPointer { hBuf in
         kernel.withUnsafeBufferPointer { kBuf in
-            guard let src = inBuf.baseAddress, let hBase = hBuf.baseAddress,
-                let kp = kBuf.baseAddress, let rvBase = rvBuf.baseAddress else { return }
+            guard let srcBase = inBuf.baseAddress, let hBase = hBuf.baseAddress,
+                let kpBase = kBuf.baseAddress, let rvBase = rvBuf.baseAddress else { return }
+            let srcRead = SendableReadPointer(srcBase), kpRead = SendableReadPointer(kpBase)
             let dst = SendablePointer(hBase)
             let rv = SendablePointer(rvBase)
             DispatchQueue.concurrentPerform(iterations: height) { y in
+                let src = srcRead.pointer, kp = kpRead.pointer
                 let inRow = src + y * width, outRow = dst.pointer + y * width
                 // A constant row blurs to one value; summed in the same tap order as the general path.
                 var constant = true
@@ -164,10 +166,12 @@ public enum MaskCoverageRasterizer {
         horizontal.withUnsafeBufferPointer { hBuf in
         output.withUnsafeMutableBufferPointer { oBuf in
         kernel.withUnsafeBufferPointer { kBuf in
-            guard let src = hBuf.baseAddress, let oBase = oBuf.baseAddress,
-                let kp = kBuf.baseAddress else { return }
+            guard let srcBase = hBuf.baseAddress, let oBase = oBuf.baseAddress,
+                let kpBase = kBuf.baseAddress else { return }
+            let srcRead = SendableReadPointer(srcBase), kpRead = SendableReadPointer(kpBase)
             let dst = SendablePointer(oBase)
             DispatchQueue.concurrentPerform(iterations: height) { y in
+                let src = srcRead.pointer, kp = kpRead.pointer
                 let outRow = dst.pointer + y * width
                 // Window of identical constant rows: every column sums the same value in the same tap order.
                 let first = rowValues[min(max(y - radius, 0), height - 1)]
@@ -196,4 +200,10 @@ private extension Comparable {
 private struct SendablePointer: @unchecked Sendable {
     let pointer: UnsafeMutablePointer<Double>
     init(_ pointer: UnsafeMutablePointer<Double>) { self.pointer = pointer }
+}
+
+/// Read-only: the buffer is not written while the rows run, so sharing the pointer is safe.
+private struct SendableReadPointer: @unchecked Sendable {
+    let pointer: UnsafePointer<Double>
+    init(_ pointer: UnsafePointer<Double>) { self.pointer = pointer }
 }

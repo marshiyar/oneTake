@@ -25,7 +25,7 @@ import MpvfxAudioGraph
 /// except inside the `declickFrames` after a live change: a rebuilt graph crossfades in from the old one, a transport
 /// gain or mute change ramps (after the window the output is exact again), and an in-place parameter glides
 /// (`LiveEdit`; the filters keep their state, so it settles onto the export render rather than matching it).
-public final class GraphAudioSource: AudioRenderSource {
+public final class GraphAudioSource: AudioRenderSource, @unchecked Sendable {
     public static let quantum = 128
     /// Frames per pre-roll pull (any partition gives the same samples; big chunks are just faster).
     public static let preRollChunk = 1 << 16

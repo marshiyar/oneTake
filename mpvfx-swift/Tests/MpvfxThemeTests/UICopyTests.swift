@@ -74,7 +74,7 @@ final class UICopyTests: XCTestCase {
             for case let f as String in files where f.hasSuffix(".swift") {
                 let file = "\(module)/\(f.replacingOccurrences(of: "\\", with: "/"))"
                 let text = try String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8)
-                for (i, line) in text.components(separatedBy: "\n").enumerated() {
+                for (i, line) in ThemeTokensTests.lines(of: text).enumerated() {
                     out.append((line.components(separatedBy: "//").first ?? line, file, "\(file):\(i + 1): \(line.trimmingCharacters(in: .whitespaces))"))
                 }
             }

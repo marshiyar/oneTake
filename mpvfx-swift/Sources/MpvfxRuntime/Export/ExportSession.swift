@@ -22,7 +22,7 @@ import struct MpvfxAudioGraph.MasterLoudnessTarget
 import struct MpvfxAudioGraph.MasterLoudnessResult
 
 /// Everything the export panel chooses. Defaults are the panel's first-run settings (MP4, Standard, 30 fps, auto).
-public struct ExportSettings: Equatable {
+public struct ExportSettings: Equatable, Sendable {
     public var format: ExportFormat
     public var quality: ExportQuality
     public var fps: ExportFrameRate
@@ -178,8 +178,8 @@ public struct ExportStartError: Error, Equatable, CustomStringConvertible {
 @discardableResult
 public func startExport(project: NativeProjectDocument, projectDir: String, outputPath: String, settings: ExportSettings,
                         keyframeEngine: KeyframeEngine? = nil,
-                        progress: @escaping (ExportProgress) -> Void = { _ in },
-                        completion: @escaping (ExportOutcome) -> Void = { _ in }) throws -> ExportJob {
+                        progress: @escaping @Sendable (ExportProgress) -> Void = { _ in },
+                        completion: @escaping @Sendable (ExportOutcome) -> Void = { _ in }) throws -> ExportJob {
     let plan = planExport(project, settings: settings)
     var issues = plan.issues
     let missing = missingExportMedia(project, projectDir: projectDir)
