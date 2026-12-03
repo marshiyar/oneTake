@@ -43,7 +43,7 @@ final class MediaPanelSnapshotTests: XCTestCase {
         return s
     }
 
-    static let states: [(String, (LeftSidebarPanel) -> Void)] = [
+    static let states: [(String, @Sendable (LeftSidebarPanel) -> Void)] = [
         ("rest", { _ in }),
         ("hover", { $0.hovered = .tile(.media("media/\(MediaPanelFixture.long)")) }),
         ("selected", { s in s.selected = .media("media/b-roll.mov") }),

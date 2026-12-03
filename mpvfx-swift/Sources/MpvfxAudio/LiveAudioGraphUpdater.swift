@@ -20,7 +20,7 @@ import MpvfxShared
 /// one build whenever the worker comes free, not one per edit, and a build still pre-rolling is abandoned for
 /// the newer one. Stems decode on the worker (the media engine in the app), cached by key so an edit re-decodes only the
 /// clips it changed. Parameter-only edits (EQ band, gain, clip/group volume) reach the running graph in place.
-public final class LiveAudioGraphUpdater {
+public final class LiveAudioGraphUpdater: @unchecked Sendable {
     public let source: GraphAudioSource
     let loadStem: (DocumentAudioGraph.StemKey) throws -> [[Float]]
     let queue = DispatchQueue(label: "mpvfx.audio.graph", qos: .userInitiated)
