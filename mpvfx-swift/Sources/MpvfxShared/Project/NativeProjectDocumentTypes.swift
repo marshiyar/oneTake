@@ -380,7 +380,7 @@ public extension NativeProjectDocument {
     var undrawnContentNotices: [String] {
         [undrawnElementLayersNotice, unsupportedColorKeysNotice, unsupportedMasksNotice, unsupportedTextLooksNotice,
          unsupportedTextRevealsNotice, unsupportedTextStylesNotice, unsupportedBeatsNotice, unsupportedHoldNotice, undrawnTransitionsNotice,
-         unreadableMovesNotice, unsupportedFillsNotice].compactMap { $0 }
+         unreadableMovesNotice, unsupportedFillsNotice, unsupportedPersonMattesNotice].compactMap { $0 }
     }
 }
 

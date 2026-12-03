@@ -68,6 +68,9 @@ Landed on `main` after 0.1.0 (the media engine is now pinned at 0.2.0 in `binari
   control of a side panel moves on to the next panel instead of stopping.
 - Export versions (⇧⌘R): tick several export presets and render them one after another, each saved as
   "<project> – <preset>" without replacing an existing file; a preset can render at its own composition size.
+- Person matte groundwork: a clip can carry a `person-matte` effect drawn from a cached per-frame matte (edge shrink,
+  soften and invert) in preview and export; export refuses a clip whose matte is not analysed. Analysis itself
+  arrives in a later change.
 
 ### Grading
 - Saved looks: name, rename, delete and re-apply a grade from Design > Saved looks.
